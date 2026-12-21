@@ -71,23 +71,10 @@ async def handle_list_tools() -> list[types.Tool]:
                         "default": "grpc",
                         "description": "Session mode: 'grpc' (remote server) or 'embedded' (in-process PyMechanical App)",
                     },
-                    "version": {
-                        "type": "integer",
-                        "description": "Ansys version code, e.g. 261 for 2026 R1",
-                    },
-                    "port": {
-                        "type": "integer",
-                        "description": "Optional gRPC port (mode='grpc' only)",
-                    },
-                    "show_gui": {
-                        "type": "boolean",
-                        "default": False,
-                        "description": "Show Mechanical GUI window (mode='grpc' only)",
-                    },
-                    "db_file": {
-                        "type": "string",
-                        "description": "Optional .mechdb path to open on launch (mode='embedded' only)",
-                    },
+                    "version": {"type": "integer", "description": "Ansys version code, e.g. 261 for 2026 R1"},
+                    "port": {"type": "integer", "description": "Optional gRPC port (mode='grpc' only)"},
+                    "show_gui": {"type": "boolean", "default": False, "description": "Show Mechanical GUI window (mode='grpc' only)"},
+                    "db_file": {"type": "string", "description": "Optional .mechdb path to open on launch (mode='embedded' only)"},
                 },
                 "required": [],
             },
@@ -156,6 +143,121 @@ async def handle_list_tools() -> list[types.Tool]:
             },
         ),
         types.Tool(
+            name="import_geometry",
+            description="Import a CAD assembly or part (.agdb, .step, .stp, .scdoc, .scdocx, etc.) into Mechanical",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string", "description": "Path to CAD file"},
+                    "session_id": {"type": "string", "description": "Target session ID (defaults to latest session)"},
+                },
+                "required": ["file_path"],
+            },
+        ),
+        types.Tool(
+            name="create_automatic_contacts",
+            description="Auto-detect contact pairs across bodies in the active Mechanical model",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "session_id": {"type": "string", "description": "Target session ID (defaults to latest session)"},
+                },
+                "required": [],
+            },
+        ),
+        types.Tool(
+            name="set_contact_type",
+            description="Change a named Contact Region's ContactType (e.g. Bonded, Frictional, Frictionless, NoSeparation, Rough) and optional friction coefficient",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "contact_name": {"type": "string", "description": "Exact Contact Region name"},
+                    "contact_type": {
+                        "type": "string",
+                        "enum": ["Bonded", "NoSeparation", "Frictionless", "Rough", "Frictional"],
+                        "description": "Ansys ContactType enum value",
+                    },
+                    "friction_coeff": {"type": "number", "description": "Optional friction coefficient (for Frictional contacts)"},
+                    "session_id": {"type": "string", "description": "Target session ID (defaults to latest session)"},
+                },
+                "required": ["contact_name", "contact_type"],
+            },
+        ),
+        types.Tool(
+            name="generate_mesh",
+            description="Generate the Mechanical FE mesh with an optional explicit unit-tagged element size (e.g. '5 [mm]')",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "element_size": {"type": "string", "description": "Optional explicit Quantity string with units, e.g. '5 [mm]'"},
+                    "session_id": {"type": "string", "description": "Target session ID (defaults to latest session)"},
+                },
+                "required": [],
+            },
+        ),
+        types.Tool(
+            name="add_fixed_support",
+            description="Attach a Fixed Support using a Named Selection, explicit face IDs, or a face area filter",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "analysis_name": {"type": "string", "description": "Target analysis name (defaults to first analysis, or creates Modal)"},
+                    "named_selection": {"type": "string", "description": "Exact Named Selection name"},
+                    "face_ids": {"type": "array", "items": {"type": "integer"}, "description": "Explicit geometry entity IDs"},
+                    "face_area_filter": {
+                        "type": "object",
+                        "properties": {
+                            "target_area": {"type": "number"},
+                            "tolerance": {"type": "number", "default": 0.01},
+                            "body_index": {"type": "integer", "default": 0},
+                        },
+                        "required": ["target_area"],
+                        "description": "Match faces on a body within tolerance of target_area",
+                    },
+                    "session_id": {"type": "string", "description": "Target session ID (defaults to latest session)"},
+                },
+                "required": [],
+            },
+        ),
+        types.Tool(
+            name="run_modal_analysis",
+            description="Create or reuse a Modal analysis (optionally pre-stressed from a Static Structural analysis), solve, and return natural frequencies",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "num_modes": {"type": "integer", "default": 6, "description": "Number of modes to extract"},
+                    "analysis_name": {"type": "string", "description": "Existing Modal analysis name to reuse"},
+                    "prestress_analysis_name": {"type": "string", "description": "Optional Static Structural analysis name for Pre-stressed Modal"},
+                    "session_id": {"type": "string", "description": "Target session ID (defaults to latest session)"},
+                },
+                "required": [],
+            },
+        ),
+        types.Tool(
+            name="save_project",
+            description="Save the active Mechanical database to a native .mechdb file",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string", "description": "Destination .mechdb file path"},
+                    "session_id": {"type": "string", "description": "Target session ID (defaults to latest session)"},
+                },
+                "required": ["file_path"],
+            },
+        ),
+        types.Tool(
+            name="open_project",
+            description="Open an existing native .mechdb file in an active Mechanical session",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string", "description": "Path to existing .mechdb file"},
+                    "session_id": {"type": "string", "description": "Target session ID (defaults to latest session)"},
+                },
+                "required": ["file_path"],
+            },
+        ),
+        types.Tool(
             name="export_contour_image",
             description="Export the active Mechanical viewport or a named result contour plot as PNG and return it as MCP ImageContent",
             inputSchema={
@@ -208,6 +310,50 @@ async def handle_call_tool(name: str, arguments: dict | None) -> List[ContentBlo
             )
         elif name == "get_model_summary":
             result = await manager.get_model_summary(session_id=args.get("session_id"))
+        elif name == "import_geometry":
+            result = await manager.import_geometry(
+                file_path=args["file_path"],
+                session_id=args.get("session_id"),
+            )
+        elif name == "create_automatic_contacts":
+            result = await manager.create_automatic_contacts(session_id=args.get("session_id"))
+        elif name == "set_contact_type":
+            result = await manager.set_contact_type(
+                contact_name=args["contact_name"],
+                contact_type=args["contact_type"],
+                friction_coeff=args.get("friction_coeff"),
+                session_id=args.get("session_id"),
+            )
+        elif name == "generate_mesh":
+            result = await manager.generate_mesh(
+                element_size=args.get("element_size"),
+                session_id=args.get("session_id"),
+            )
+        elif name == "add_fixed_support":
+            result = await manager.add_fixed_support(
+                analysis_name=args.get("analysis_name"),
+                named_selection=args.get("named_selection"),
+                face_ids=args.get("face_ids"),
+                face_area_filter=args.get("face_area_filter"),
+                session_id=args.get("session_id"),
+            )
+        elif name == "run_modal_analysis":
+            result = await manager.run_modal_analysis(
+                num_modes=args.get("num_modes", 6),
+                analysis_name=args.get("analysis_name"),
+                prestress_analysis_name=args.get("prestress_analysis_name"),
+                session_id=args.get("session_id"),
+            )
+        elif name == "save_project":
+            result = await manager.save_project(
+                file_path=args["file_path"],
+                session_id=args.get("session_id"),
+            )
+        elif name == "open_project":
+            result = await manager.open_project(
+                file_path=args["file_path"],
+                session_id=args.get("session_id"),
+            )
         elif name == "export_contour_image":
             result = await manager.export_contour_image(
                 session_id=args.get("session_id"),

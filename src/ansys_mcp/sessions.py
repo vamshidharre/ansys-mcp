@@ -11,12 +11,20 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional, TypeVar
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, TypeVar
 
 from .scripts import (
+    build_add_fixed_support_script,
     build_audit_warnings,
+    build_auto_contacts_script,
     build_export_image_script,
+    build_generate_mesh_script,
+    build_import_geometry_script,
     build_model_summary_script,
+    build_open_project_script,
+    build_run_modal_script,
+    build_save_project_script,
+    build_set_contact_type_script,
 )
 
 T = TypeVar("T")
@@ -84,6 +92,17 @@ class MechanicalManager:
             return self.sessions.get(session_id)
         return self.sessions[list(self.sessions.keys())[-1]]
 
+    def _require_session(self, session_id: Optional[str]) -> Tuple[Optional[MechanicalSession], Optional[Dict[str, Any]]]:
+        session = self._resolve(session_id)
+        if session is not None:
+            return session, None
+        msg = (
+            "No active Mechanical session. Call create_session or connect_session first."
+            if not self.sessions
+            else f"Mechanical session '{session_id}' not found."
+        )
+        return None, {"status": "error", "message": msg}
+
     def check_status(self) -> Dict[str, Any]:
         """Check PyMechanical availability via find_spec (avoids heavy C-extension imports)."""
         try:
@@ -135,7 +154,7 @@ class MechanicalManager:
                 if db_file is not None:
                     return {
                         "status": "error",
-                        "message": "db_file is only supported when mode='embedded' (open it via script in gRPC mode).",
+                        "message": "db_file is only supported when mode='embedded' (use open_project in gRPC mode).",
                     }
                 kwargs: Dict[str, Any] = {"batch": not show_gui}
                 if version is not None:
@@ -235,17 +254,28 @@ class MechanicalManager:
             except OSError:
                 pass
 
+    async def _run_json_tool(
+        self,
+        session_id: Optional[str],
+        label: str,
+        script_builder: Callable[[Optional[str]], str],
+    ) -> Dict[str, Any]:
+        session, err = self._require_session(session_id)
+        if err is not None or session is None:
+            return err or {"status": "error", "message": "No active Mechanical session."}
+        try:
+            payload = await self._exec_json(session, script_builder)
+        except Exception as exc:
+            return {"status": "error", "message": f"Failed to {label}: {exc}"}
+        if payload.get("status") == "success":
+            payload.setdefault("session_id", session.session_id)
+        return payload
+
     async def run_script(self, script: str, session_id: Optional[str] = None) -> Dict[str, Any]:
         """Execute a Python/IronPython script inside an active Mechanical session."""
-        session = self._resolve(session_id)
-        if session is None:
-            msg = (
-                "No active Mechanical session. Call create_session or connect_session first."
-                if not self.sessions
-                else f"Mechanical session '{session_id}' not found."
-            )
-            return {"status": "error", "message": msg}
-
+        session, err = self._require_session(session_id)
+        if err is not None or session is None:
+            return err or {"status": "error", "message": "No active Mechanical session."}
         try:
             output = await self._exec(session, script)
             return {
@@ -258,26 +288,155 @@ class MechanicalManager:
 
     async def get_model_summary(self, session_id: Optional[str] = None) -> Dict[str, Any]:
         """Inspect the active Mechanical model tree and return structured audit warnings."""
-        session = self._resolve(session_id)
-        if session is None:
-            msg = (
-                "No active Mechanical session. Call create_session or connect_session first."
-                if not self.sessions
-                else f"Mechanical session '{session_id}' not found."
-            )
-            return {"status": "error", "message": msg}
-
+        session, err = self._require_session(session_id)
+        if err is not None or session is None:
+            return err or {"status": "error", "message": "No active Mechanical session."}
         try:
             summary = await self._exec_json(session, build_model_summary_script)
         except Exception as exc:
             return {"status": "error", "message": f"Failed to collect model summary: {exc}"}
-
         return {
             "status": "success",
             "session_id": session.session_id,
             "summary": summary,
             "warnings": build_audit_warnings(summary),
         }
+
+    async def import_geometry(self, file_path: str, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Import a CAD geometry file into the active Mechanical session."""
+        target = Path(file_path).resolve()
+        if not target.exists():
+            return {"status": "error", "message": f"Geometry file not found: {target}"}
+        return await self._run_json_tool(
+            session_id,
+            "import geometry",
+            lambda json_path: build_import_geometry_script(str(target), json_out_path=json_path),
+        )
+
+    async def create_automatic_contacts(self, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Auto-detect contact pairs across bodies in the active Mechanical model."""
+        return await self._run_json_tool(
+            session_id,
+            "create automatic contacts",
+            build_auto_contacts_script,
+        )
+
+    async def set_contact_type(
+        self,
+        contact_name: str,
+        contact_type: str,
+        friction_coeff: Optional[float] = None,
+        session_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Update a named contact region's ContactType and optional FrictionCoefficient."""
+        return await self._run_json_tool(
+            session_id,
+            "update contact type",
+            lambda json_path: build_set_contact_type_script(
+                contact_name=contact_name,
+                contact_type=contact_type,
+                friction_coeff=friction_coeff,
+                json_out_path=json_path,
+            ),
+        )
+
+    async def generate_mesh(
+        self,
+        element_size: Optional[str] = None,
+        session_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Generate the FE mesh, optionally setting an explicit unit-tagged element_size (e.g. '5 [mm]')."""
+        return await self._run_json_tool(
+            session_id,
+            "generate mesh",
+            lambda json_path: build_generate_mesh_script(element_size=element_size, json_out_path=json_path),
+        )
+
+    async def add_fixed_support(
+        self,
+        analysis_name: Optional[str] = None,
+        named_selection: Optional[str] = None,
+        face_ids: Optional[List[int]] = None,
+        face_area_filter: Optional[Dict[str, float]] = None,
+        session_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Add a FixedSupport via Named Selection, explicit face IDs, or face area filter."""
+        if named_selection is None and face_ids is None and face_area_filter is None:
+            return {
+                "status": "error",
+                "message": "Provide named_selection, face_ids, or face_area_filter.",
+            }
+        return await self._run_json_tool(
+            session_id,
+            "add fixed support",
+            lambda json_path: build_add_fixed_support_script(
+                analysis_name=analysis_name,
+                named_selection=named_selection,
+                face_ids=face_ids,
+                face_area_filter=face_area_filter,
+                json_out_path=json_path,
+            ),
+        )
+
+    async def run_modal_analysis(
+        self,
+        num_modes: int = 6,
+        analysis_name: Optional[str] = None,
+        prestress_analysis_name: Optional[str] = None,
+        session_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Solve a Modal analysis (optionally pre-stressed from a Static Structural analysis)."""
+        if num_modes < 1:
+            return {"status": "error", "message": "num_modes must be >= 1."}
+        return await self._run_json_tool(
+            session_id,
+            "run modal analysis",
+            lambda json_path: build_run_modal_script(
+                num_modes=num_modes,
+                analysis_name=analysis_name,
+                prestress_analysis_name=prestress_analysis_name,
+                json_out_path=json_path,
+            ),
+        )
+
+    async def save_project(self, file_path: str, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Save the active Mechanical database to a .mechdb file."""
+        session, err = self._require_session(session_id)
+        if err is not None or session is None:
+            return err or {"status": "error", "message": "No active Mechanical session."}
+        target = Path(file_path).resolve()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if session.mode == "embedded":
+                await self._run_embedded(session.client.save_as, str(target))
+                return {"status": "success", "session_id": session.session_id, "file_path": str(target)}
+            payload = await self._exec_json(
+                session, lambda json_path: build_save_project_script(str(target), json_out_path=json_path)
+            )
+            payload.setdefault("session_id", session.session_id)
+            return payload
+        except Exception as exc:
+            return {"status": "error", "message": f"Failed to save project: {exc}"}
+
+    async def open_project(self, file_path: str, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Open an existing .mechdb project in an active Mechanical session."""
+        session, err = self._require_session(session_id)
+        if err is not None or session is None:
+            return err or {"status": "error", "message": "No active Mechanical session."}
+        target = Path(file_path).resolve()
+        if not target.exists():
+            return {"status": "error", "message": f"Project file not found: {target}"}
+        try:
+            if session.mode == "embedded":
+                await self._run_embedded(session.client.open, str(target))
+                return {"status": "success", "session_id": session.session_id, "file_path": str(target)}
+            payload = await self._exec_json(
+                session, lambda json_path: build_open_project_script(str(target), json_out_path=json_path)
+            )
+            payload.setdefault("session_id", session.session_id)
+            return payload
+        except Exception as exc:
+            return {"status": "error", "message": f"Failed to open project: {exc}"}
 
     async def export_contour_image(
         self,
@@ -288,14 +447,9 @@ class MechanicalManager:
         return_image: bool = True,
     ) -> Dict[str, Any]:
         """Export a Mechanical viewport or named result contour plot as PNG."""
-        session = self._resolve(session_id)
-        if session is None:
-            msg = (
-                "No active Mechanical session. Call create_session or connect_session first."
-                if not self.sessions
-                else f"Mechanical session '{session_id}' not found."
-            )
-            return {"status": "error", "message": msg}
+        session, err = self._require_session(session_id)
+        if err is not None or session is None:
+            return err or {"status": "error", "message": "No active Mechanical session."}
 
         if output_path:
             target = Path(output_path).resolve()

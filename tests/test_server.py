@@ -12,9 +12,17 @@ import pytest
 
 from ansys_mcp import __version__
 from ansys_mcp.scripts import (
+    build_add_fixed_support_script,
     build_audit_warnings,
+    build_auto_contacts_script,
     build_export_image_script,
+    build_generate_mesh_script,
+    build_import_geometry_script,
     build_model_summary_script,
+    build_open_project_script,
+    build_run_modal_script,
+    build_save_project_script,
+    build_set_contact_type_script,
 )
 from ansys_mcp.sessions import MechanicalManager, detect_ansys_root
 from ansys_mcp import server as srv
@@ -44,6 +52,26 @@ def test_generated_scripts_are_valid_python():
             json_out_path=r"C:\tmp\res.json",
         )
     )
+    ast.parse(build_import_geometry_script(r"C:\tmp\part.agdb"))
+    ast.parse(build_auto_contacts_script())
+    ast.parse(build_set_contact_type_script("Contact Region", "Frictional", friction_coeff=0.2))
+    ast.parse(build_generate_mesh_script(element_size="5 [mm]"))
+    ast.parse(build_add_fixed_support_script(named_selection="Bolts"))
+    ast.parse(build_add_fixed_support_script(face_ids=[1, 2, 3]))
+    ast.parse(build_add_fixed_support_script(face_area_filter={"target_area": 3.1376, "tolerance": 0.01}))
+    ast.parse(build_run_modal_script(num_modes=6, prestress_analysis_name="Static Structural"))
+    ast.parse(build_save_project_script(r"C:\tmp\model.mechdb"))
+    ast.parse(build_open_project_script(r"C:\tmp\model.mechdb"))
+    assert "ANSYSAnalysisSettings" in build_model_summary_script()
+    # Regression guard: optional None values must serialize as Python None, never JSON null.
+    for script in (
+        build_export_image_script(output_path=r"C:\tmp\out.png", result_name=None),
+        build_set_contact_type_script("Contact Region", "Bonded", friction_coeff=None),
+        build_add_fixed_support_script(face_area_filter={"target_area": 3.1376}),
+        build_run_modal_script(num_modes=6),
+    ):
+        assert "= null" not in script
+        assert "None" in script
 
 
 def test_detect_ansys_root_prefers_explicit_env(monkeypatch):
@@ -258,8 +286,45 @@ def test_close_session_drops_stale_handle_on_exit_error(tmp_path):
     assert mgr.list_sessions()["total"] == 0
 
 
+def test_phase2_typed_workflow_methods(tmp_path):
+    cad = tmp_path / "bracket.agdb"
+    cad.write_bytes(b"cad")
+    mechdb = tmp_path / "saved.mechdb"
+
+    mgr = MechanicalManager(work_dir=tmp_path / "work")
+    responses = [
+        {"status": "success", "file_path": str(cad), "body_count": 2, "bodies": ["A", "B"]},
+        {"status": "success", "contact_count": 1, "contacts": [{"name": "Contact Region", "contact_type": "Bonded"}]},
+        {"status": "success", "name": "Contact Region", "contact_type": "Frictional", "friction_coeff": 0.2},
+        {"status": "success", "element_size": "5 [mm]", "nodes": 6191, "elements": 2930},
+        {"status": "success", "analysis": "Modal", "support_name": "Fixed Support", "selector": "face_area_filter", "entity_count": 6},
+        {"status": "success", "analysis_name": "Modal", "modes": [{"mode": 1, "frequency_hz": 2246.8, "period_ms": 0.4451}]},
+        {"status": "success", "file_path": str(mechdb)},
+        {"status": "success", "file_path": str(mechdb)},
+    ]
+    mock_client = Mock()
+    mock_client.run_python_script.side_effect = [json.dumps(r) for r in responses]
+    with patch.dict(sys.modules, fake_pymech_modules(SimpleNamespace(launch_mechanical=Mock(return_value=mock_client)))):
+        run(mgr.create_session(mode="grpc"))
+
+    assert run(mgr.import_geometry(str(tmp_path / "missing.agdb")))["status"] == "error"
+    assert run(mgr.add_fixed_support())["status"] == "error"
+    assert run(mgr.run_modal_analysis(num_modes=0))["status"] == "error"
+    assert run(mgr.open_project(str(tmp_path / "missing.mechdb")))["status"] == "error"
+
+    assert run(mgr.import_geometry(str(cad)))["body_count"] == 2
+    assert run(mgr.create_automatic_contacts())["contact_count"] == 1
+    assert run(mgr.set_contact_type("Contact Region", "Frictional", friction_coeff=0.2))["contact_type"] == "Frictional"
+    assert run(mgr.generate_mesh(element_size="5 [mm]"))["elements"] == 2930
+    assert run(mgr.add_fixed_support(face_area_filter={"target_area": 3.1376}))["entity_count"] == 6
+    assert run(mgr.run_modal_analysis(num_modes=6))["modes"][0]["frequency_hz"] == 2246.8
+    assert run(mgr.save_project(str(mechdb)))["status"] == "success"
+    mechdb.write_bytes(b"db")
+    assert run(mgr.open_project(str(mechdb)))["status"] == "success"
+
+
 def test_mcp_handlers_and_image_content():
-    assert __version__ == "0.1.0"
+    assert __version__ == "0.2.0"
 
     resources = run(srv.handle_list_resources())
     assert {str(r.uri) for r in resources} == {"ansys-mcp://status", "ansys-mcp://sessions"}
@@ -278,6 +343,14 @@ def test_mcp_handlers_and_image_content():
         "close_all_sessions",
         "run_script",
         "get_model_summary",
+        "import_geometry",
+        "create_automatic_contacts",
+        "set_contact_type",
+        "generate_mesh",
+        "add_fixed_support",
+        "run_modal_analysis",
+        "save_project",
+        "open_project",
         "export_contour_image",
     }
 

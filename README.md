@@ -7,7 +7,7 @@ Clean-room [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) serv
 ```mermaid
 flowchart TB
     CLIENT["MCP Client\n(Claude Desktop / Antigravity / etc.)"]
-    CLIENT -- "stdio (JSON-RPC 2.0)" --> SRV["ansys_mcp.server\n9 tools | 2 resources"]
+    CLIENT -- "stdio (JSON-RPC 2.0)" --> SRV["ansys_mcp.server\n17 tools | 2 resources"]
     SRV --> MGR["MechanicalManager\n(sessions.py)"]
     MGR --> SCRIPTS["Script Builders & Audit Warnings\n(scripts.py)"]
     MGR -- "asyncio.to_thread" --> GRPC["PyMechanical gRPC\n(launch_mechanical / connect_to_mechanical)"]
@@ -42,6 +42,14 @@ Requires Python 3.10+, a local Ansys Mechanical installation, and `ansys-mechani
 | `close_all_sessions` | Close all active sessions |
 | `run_script` | Execute a Python/IronPython script in an active Mechanical session |
 | `get_model_summary` | Read-only model tree audit with deterministic assumption warnings |
+| `import_geometry` | Import CAD geometry (`.agdb`, `.step`, `.stp`, `.scdoc`, `.scdocx`, etc.) |
+| `create_automatic_contacts` | Auto-detect contact pairs across bodies |
+| `set_contact_type` | Change a named contact's `ContactType` and optional `FrictionCoefficient` |
+| `generate_mesh` | Generate mesh with optional explicit unit-tagged `element_size` (e.g. `"5 [mm]"`) |
+| `add_fixed_support` | Attach a `Fixed Support` via `named_selection`, `face_ids`, or `face_area_filter` |
+| `run_modal_analysis` | Solve Modal (optionally linked to a Static Structural analysis via `prestress_analysis_name`) and return frequency table |
+| `save_project` | Save active database to a native `.mechdb` file |
+| `open_project` | Open an existing native `.mechdb` file |
 | `export_contour_image` | Export active viewport or named result contour plot as PNG (`ImageContent`) |
 
 ## Resources
