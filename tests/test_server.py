@@ -72,6 +72,7 @@ def test_generated_scripts_are_valid_python():
     ):
         assert "= null" not in script
         assert "None" in script
+    assert "_sol_status != \"Done\"" in build_run_modal_script(num_modes=6)
 
 
 def test_detect_ansys_root_prefers_explicit_env(monkeypatch):

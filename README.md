@@ -18,7 +18,7 @@ flowchart TB
 
 ### Design choices
 - **Non-blocking event loop:** All blocking PyMechanical calls run off the asyncio loop. Module imports stay on the main thread to avoid Windows C-extension/DLL loader deadlocks, and `check_status` uses `importlib.util.find_spec` instead of importing PyMechanical.
-- **Dual session modes:** Supports both remote gRPC (`mode="grpc"`, default headless `batch=True`) and in-process embedded `pymech.App` (`mode="embedded"`, pinned to one dedicated worker thread for CLR safety, with a temp-file JSON fallback for `get_model_summary` and `export_contour_image`).
+- **Dual session modes:** Supports remote gRPC (`mode="grpc"`, default headless `batch=True`, live-verified on Ansys 2026 R1) and experimental in-process embedded `pymech.App` (`mode="embedded"`, temp-file JSON fallback; note: spawning `pymech.App` inside a background worker thread stalled on Windows 2026 R1 and needs main-thread hosting).
 - **Auditable models:** `get_model_summary` reads bodies, mesh counts, contacts, analyses, boundary conditions, and solved results, and flags common modeling assumptions (unmeshed models, active `Bonded` contacts, rigid `Fixed Support`s, unconstrained modal runs).
 - **Multimodal post-processing:** `export_contour_image` returns both JSON metadata (`TextContent`) and the base64 PNG plot (`ImageContent`).
 

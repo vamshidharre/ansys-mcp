@@ -410,27 +410,47 @@ if _modal is not False:
 
         _modal.Solve(True)
         _modal.Solution.EvaluateAllResults()
+        _sol_status = str(_modal.Solution.Status)
+        _messages = []
+        try:
+            _messages = [str(_m.DisplayString) for _m in ExtAPI.Application.Messages][-5:]
+        except Exception:
+            pass
 
-        _modes = []
-        for _i, _d in _defs:
-            _fstr = str(_d.ReportedFrequency)
-            _fval = float(_fstr.split()[0])
-            _modes.append({{
-                "mode": _i,
-                "result_name": str(_d.Name),
-                "frequency_hz": _fval,
-                "reported_frequency": _fstr,
-                "period_ms": (1000.0 / _fval) if _fval > 0 else 0.0,
-            }})
+        if _sol_status != "Done":
+            _hint = ""
+            if _prestress_name is not None:
+                _hint = " (Check for duplicate boundary conditions on the pre-stressed Modal analysis; it inherits supports from the Static Structural environment.)"
+            _result = {{
+                "status": "error",
+                "message": "Modal solve did not complete cleanly. Solution.Status=" + _sol_status + _hint,
+                "solution_status": _sol_status,
+                "analysis_name": str(_modal.Name),
+                "messages": _messages,
+            }}
+        else:
+            _modes = []
+            for _i, _d in _defs:
+                _fstr = str(_d.ReportedFrequency)
+                _fval = float(_fstr.split()[0])
+                _modes.append({{
+                    "mode": _i,
+                    "result_name": str(_d.Name),
+                    "frequency_hz": _fval,
+                    "reported_frequency": _fstr,
+                    "period_ms": (1000.0 / _fval) if _fval > 0 else 0.0,
+                }})
 
-        _result = {{
-            "status": "success",
-            "analysis_name": str(_modal.Name),
-            "prestress_analysis": _prestress_name,
-            "nodes": int(Model.Mesh.Nodes),
-            "elements": int(Model.Mesh.Elements),
-            "modes": _modes,
-        }}
+            _result = {{
+                "status": "success",
+                "solution_status": _sol_status,
+                "analysis_name": str(_modal.Name),
+                "prestress_analysis": _prestress_name,
+                "nodes": int(Model.Mesh.Nodes),
+                "elements": int(Model.Mesh.Elements),
+                "modes": _modes,
+                "messages": _messages,
+            }}
     _payload = json.dumps(_result)
 
 {_json_footer(json_out_path)}"""
