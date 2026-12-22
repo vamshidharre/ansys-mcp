@@ -69,7 +69,7 @@ async def handle_list_tools() -> list[types.Tool]:
                         "type": "string",
                         "enum": ["grpc", "embedded"],
                         "default": "grpc",
-                        "description": "Session mode: 'grpc' (remote server) or 'embedded' (in-process PyMechanical App)",
+                        "description": "Session mode: 'grpc' (default, localhost gRPC server) or 'embedded' (experimental in-process PyMechanical App; see README §2(l) caution and threading note)",
                     },
                     "version": {"type": "integer", "description": "Ansys version code, e.g. 261 for 2026 R1"},
                     "port": {"type": "integer", "description": "Optional gRPC port (mode='grpc' only)"},

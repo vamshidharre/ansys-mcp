@@ -80,6 +80,17 @@ Requires Python 3.10+, a local Ansys Mechanical installation, and `ansys-mechani
 pytest -v
 ```
 
+## Disclaimer, Licensing & Terms of Use
+
+> **Not legal advice.** Review your own executed software license agreement and organization policies before use.
+
+- **Unofficial project:** This repository is an independent, unofficial project and is **not** affiliated with, sponsored by, or endorsed by ANSYS, Inc. or Synopsys, Inc. For the official Apache-2.0 MCP server from Ansys, see [`ansys/pymechanical-mcp`](https://github.com/ansys/pymechanical-mcp).
+- **Trademarks:** Any and all ANSYS, Inc. brand, product, service and feature names, logos and slogans such as Ansys and Mechanical are registered trademarks or trademarks of ANSYS, Inc. or its subsidiaries in the United States or other countries. All other brand, product, service and feature names or trademarks are the property of their respective owners.
+- **No Ansys software bundled:** This MIT-licensed package only calls the separately installed MIT-licensed `ansys-mechanical-core` (PyMechanical) client. Users must hold their own valid license for Ansys® Mechanical software.
+- **Standard commercial license rules (WLA, Web Version July 29, 2021):** Use is limited to internal data processing and does not permit service-bureau, ASP, or third-party batch-processing use (§2(e)). Do not bundle/distribute Ansys SDKs or link/compile Ansys programs with third-party software without prior written permission (§2(k), §2(l)). Prefer `mode="grpc"` (default localhost gRPC) over experimental in-process `mode="embedded"`.
+- **Academic & free Student downloads:** Per Ansys Academic Usage terms, free Student downloads may only be used for non-proprietary student instruction, projects, and demonstrations — **no** commercial work, consulting, or competitive analysis/benchmarking (and subject to site-radius rules). Published screenshots require `"Images used courtesy of ANSYS, Inc."`.
+- **AI, cloud LLMs & Technology Previews:** The October 2026 *Ansys Technology Preview License Agreement* (§1(b), §1(f)) prohibits using Technology Preview outputs/content to train, prompt, contextualize, evaluate, or augment AI Systems (including LLMs) or using them in uncontrolled Agentic Systems. Do **not** run this tool against Technology Preview builds, and do not send proprietary or NDA-covered CAD/simulation data to third-party cloud LLMs without confirming your license agreement and AI-provider terms.
+
 ## License
 
 MIT License — Copyright (c) 2026 Vamshidhar Reddy.
